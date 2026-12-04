@@ -58,6 +58,9 @@ format: json        # default output format
 no_input: false     # true: never prompt
 ```
 
+API requests name what runs the CLI in their User-Agent, e.g. `agent=claude-code`, `agent=ci` or
+`agent=human`, detected from the environment. Set `HOSTINGER_MAIL_AGENT` to name it yourself, e.g. `n8n`.
+
 ## Usage
 
 ```

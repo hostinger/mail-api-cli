@@ -32,7 +32,8 @@ func BaseURL() string {
 	return "https://api.mail.hostinger.com"
 }
 
-// UserAgent is the User-Agent header value of every API request.
+// UserAgent is the CLI's product and version, e.g. "hostinger_mail-cli/7.0.0". API
+// requests add the agent to it (see requestUserAgent).
 func UserAgent() string {
 	return fmt.Sprintf("hostinger_mail-cli/%s", utils.CLIVersion.String(false))
 }
@@ -80,6 +81,6 @@ func clientOptions(interactive, dryRun bool) (string, []client.ClientOption) {
 }
 
 func addUserAgent(ctx context.Context, req *http.Request) error {
-	req.Header.Set("User-Agent", UserAgent())
+	req.Header.Set("User-Agent", requestUserAgent())
 	return nil
 }
