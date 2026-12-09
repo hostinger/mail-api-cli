@@ -1867,6 +1867,9 @@ type CommonResponseNotFoundResponse = Error
 // CommonResponsePreconditionFailedResponse Standard error envelope. Frontend translations key off `code`, never off `error`.
 type CommonResponsePreconditionFailedResponse = Error
 
+// CommonResponseRateLimitedResponse Standard error envelope. Frontend translations key off `code`, never off `error`.
+type CommonResponseRateLimitedResponse = Error
+
 // CommonResponseTooManyRequestsResponse Standard error envelope. Frontend translations key off `code`, never off `error`.
 type CommonResponseTooManyRequestsResponse = Error
 
@@ -9164,6 +9167,11 @@ func (r GetQuotaResponse) ContentType() string {
 	return ""
 }
 
+// SendEmailResponse429Headers the declared response headers of an HTTP 429 response for SendEmail
+type SendEmailResponse429Headers struct {
+	RetryAfter *int
+}
+
 type SendEmailResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -9173,12 +9181,16 @@ type SendEmailResponse struct {
 	JSON403 *CommonResponseForbiddenResponse
 	// JSON422 the response for an HTTP 422 `application/json` response
 	JSON422 *CommonResponseValidationFailedResponse
+	// JSON429 the response for an HTTP 429 `application/json` response
+	JSON429 *CommonResponseRateLimitedResponse
 	// JSON500 the response for an HTTP 500 `application/json` response
 	JSON500 *CommonResponseInternalServerErrorResponse
 	// JSON502 the response for an HTTP 502 `application/json` response
 	JSON502 *CommonResponseBadGatewayResponse
 	// JSON504 the response for an HTTP 504 `application/json` response
 	JSON504 *CommonResponseGatewayTimeoutResponse
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *SendEmailResponse429Headers
 }
 
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
@@ -9194,6 +9206,11 @@ func (r SendEmailResponse) GetJSON403() *CommonResponseForbiddenResponse {
 // GetJSON422 returns the response for an HTTP 422 `application/json` response
 func (r SendEmailResponse) GetJSON422() *CommonResponseValidationFailedResponse {
 	return r.JSON422
+}
+
+// GetJSON429 returns the response for an HTTP 429 `application/json` response
+func (r SendEmailResponse) GetJSON429() *CommonResponseRateLimitedResponse {
+	return r.JSON429
 }
 
 // GetJSON500 returns the response for an HTTP 500 `application/json` response
@@ -12828,6 +12845,13 @@ func ParseSendEmailResponse(rsp *http.Response) (*SendEmailResponse, error) {
 		}
 		response.JSON422 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest CommonResponseRateLimitedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON429 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest CommonResponseInternalServerErrorResponse
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -12849,6 +12873,19 @@ func ParseSendEmailResponse(rsp *http.Response) (*SendEmailResponse, error) {
 		}
 		response.JSON504 = &dest
 
+	}
+
+	switch {
+	case rsp.StatusCode == 429:
+		var headers SendEmailResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers429 = &headers
 	}
 
 	return response, nil
