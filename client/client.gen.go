@@ -1151,6 +1151,66 @@ type V1CalendarsUpdateRequest struct {
 	Visible *bool `json:"visible"`
 }
 
+// V1DraftsDraft Where a saved draft is stored. Use folder and uid with the message endpoints to read, move or delete it.
+type V1DraftsDraft struct {
+	// Folder Path of the folder the draft was saved to.
+	//
+	// Example: INBOX.Drafts
+	Folder string `json:"folder"`
+
+	// Uid UID of the draft inside its folder. It changes every time the draft is updated.
+	//
+	// Example: 42
+	Uid int `json:"uid"`
+}
+
+// V1DraftsRequest Draft message payload. Every field is optional, so a draft can be saved before it has recipients, a subject or a body. The sender is always the mailbox address.
+type V1DraftsRequest struct {
+	// Attachments Files to attach, at most 100 and 30 MiB for the whole message. Inline images set cid; regular attachments omit it.
+	Attachments *[]V1SendAttachment `json:"attachments,omitempty"`
+
+	// Bcc Blind-carbon-copy recipient email addresses.
+	//
+	// Example: ["bcc@example.com"]
+	Bcc *[]openapi_types.Email `json:"bcc,omitempty"`
+
+	// Cc Carbon-copy recipient email addresses.
+	//
+	// Example: ["cc@example.com"]
+	Cc *[]openapi_types.Email `json:"cc,omitempty"`
+
+	// DisplayName Sender display name shown in the From header alongside the mailbox address.
+	//
+	// Example: John Doe
+	DisplayName *string `json:"displayName,omitempty"`
+
+	// Html HTML body. Inline images are referenced via cid: URLs matching attachment cid values. text and html together are limited to 2 MiB.
+	//
+	// Example: <p>HTML body</p>
+	Html *string `json:"html,omitempty"`
+
+	// Subject Message subject line.
+	//
+	// Example: Hello
+	Subject *string `json:"subject,omitempty"`
+
+	// Text Plain-text body. text and html together are limited to 2 MiB.
+	//
+	// Example: Plain body
+	Text *string `json:"text,omitempty"`
+
+	// To Primary recipient email addresses.
+	//
+	// Example: ["recipient@example.com"]
+	To *[]openapi_types.Email `json:"to,omitempty"`
+}
+
+// V1DraftsResource Saved draft payload.
+type V1DraftsResource struct {
+	// Data Where a saved draft is stored. Use folder and uid with the message endpoints to read, move or delete it.
+	Data V1DraftsDraft `json:"data"`
+}
+
 // V1FeedbackSubmitRequest Feedback the user wants to send to the Hostinger mail team. The message is scrubbed of tokens, JWTs and key/secret/password values before validation and storage, so the length limit applies to the scrubbed text.
 type V1FeedbackSubmitRequest struct {
 	// Message The user's feedback in their own words. Never include tokens, passwords or email contents.
@@ -1858,11 +1918,17 @@ type CommonResponseForbiddenResponse = Error
 // CommonResponseGatewayTimeoutResponse Standard error envelope. Frontend translations key off `code`, never off `error`.
 type CommonResponseGatewayTimeoutResponse = Error
 
+// CommonResponseInsufficientStorageResponse Standard error envelope. Frontend translations key off `code`, never off `error`.
+type CommonResponseInsufficientStorageResponse = Error
+
 // CommonResponseInternalServerErrorResponse Standard error envelope. Frontend translations key off `code`, never off `error`.
 type CommonResponseInternalServerErrorResponse = Error
 
 // CommonResponseNotFoundResponse Standard error envelope. Frontend translations key off `code`, never off `error`.
 type CommonResponseNotFoundResponse = Error
+
+// CommonResponsePayloadTooLargeResponse Standard error envelope. Frontend translations key off `code`, never off `error`.
+type CommonResponsePayloadTooLargeResponse = Error
 
 // CommonResponsePreconditionFailedResponse Standard error envelope. Frontend translations key off `code`, never off `error`.
 type CommonResponsePreconditionFailedResponse = Error
@@ -2010,6 +2076,12 @@ type ReplyToCalendarEventJSONRequestBody = V1CalendarEventsReplyRequest
 
 // RescheduleCalendarEventJSONRequestBody defines body for RescheduleCalendarEvent for application/json ContentType.
 type RescheduleCalendarEventJSONRequestBody = V1CalendarEventsRescheduleRequest
+
+// CreateDraftJSONRequestBody defines body for CreateDraft for application/json ContentType.
+type CreateDraftJSONRequestBody = V1DraftsRequest
+
+// UpdateDraftJSONRequestBody defines body for UpdateDraft for application/json ContentType.
+type UpdateDraftJSONRequestBody = V1DraftsRequest
 
 // SubmitFeedbackJSONRequestBody defines body for SubmitFeedback for application/json ContentType.
 type SubmitFeedbackJSONRequestBody = V1FeedbackSubmitRequest
@@ -2352,6 +2424,42 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /api/v1/mailboxes/{mailboxResourceId}/calendars/{calendarUuid}/events/{eventUuid}/reschedule (the `RescheduleCalendarEvent` operationId).
 	RescheduleCalendarEvent(ctx context.Context, mailboxResourceId string, calendarUuid openapi_types.UUID, eventUuid openapi_types.UUID, params *RescheduleCalendarEventParams, body RescheduleCalendarEventJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateDraftWithBody Create draft
+	//
+	// Save a message to the Drafts folder of the managed mailbox without sending it. Use it instead of sending when a person should review the message first: they open the draft in their mail client, edit it if needed and send it themselves. Nothing is delivered to the recipients. The response gives the uid and folder of the draft, which address it on the message endpoints.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/mailboxes/{mailboxResourceId}/drafts (the `CreateDraft` operationId).
+	CreateDraftWithBody(ctx context.Context, mailboxResourceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateDraft Create draft
+	//
+	// Save a message to the Drafts folder of the managed mailbox without sending it. Use it instead of sending when a person should review the message first: they open the draft in their mail client, edit it if needed and send it themselves. Nothing is delivered to the recipients. The response gives the uid and folder of the draft, which address it on the message endpoints.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/mailboxes/{mailboxResourceId}/drafts (the `CreateDraft` operationId).
+	CreateDraft(ctx context.Context, mailboxResourceId string, body CreateDraftJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateDraftWithBody Update draft
+	//
+	// Replace a draft in the Drafts folder of the managed mailbox with new content. The body is the complete new draft, not a patch: a field left out is empty in the result, attachments included. The draft gets a new uid, returned in the response, and the uid in the path stops existing, so use the returned uid for any later call. Nothing is delivered to the recipients.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /api/v1/mailboxes/{mailboxResourceId}/drafts/{uid} (the `UpdateDraft` operationId).
+	UpdateDraftWithBody(ctx context.Context, mailboxResourceId string, uid int, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateDraft Update draft
+	//
+	// Replace a draft in the Drafts folder of the managed mailbox with new content. The body is the complete new draft, not a patch: a field left out is empty in the result, attachments included. The draft gets a new uid, returned in the response, and the uid in the path stops existing, so use the returned uid for any later call. Nothing is delivered to the recipients.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /api/v1/mailboxes/{mailboxResourceId}/drafts/{uid} (the `UpdateDraft` operationId).
+	UpdateDraft(ctx context.Context, mailboxResourceId string, uid int, body UpdateDraftJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SubmitFeedbackWithBody Submit feedback
 	//
@@ -3030,6 +3138,82 @@ func (c *Client) RescheduleCalendarEventWithBody(ctx context.Context, mailboxRes
 // Corresponds with PUT /api/v1/mailboxes/{mailboxResourceId}/calendars/{calendarUuid}/events/{eventUuid}/reschedule (the `RescheduleCalendarEvent` operationId).
 func (c *Client) RescheduleCalendarEvent(ctx context.Context, mailboxResourceId string, calendarUuid openapi_types.UUID, eventUuid openapi_types.UUID, params *RescheduleCalendarEventParams, body RescheduleCalendarEventJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRescheduleCalendarEventRequest(c.Server, mailboxResourceId, calendarUuid, eventUuid, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateDraftWithBody Create draft
+//
+// Save a message to the Drafts folder of the managed mailbox without sending it. Use it instead of sending when a person should review the message first: they open the draft in their mail client, edit it if needed and send it themselves. Nothing is delivered to the recipients. The response gives the uid and folder of the draft, which address it on the message endpoints.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/mailboxes/{mailboxResourceId}/drafts (the `CreateDraft` operationId).
+func (c *Client) CreateDraftWithBody(ctx context.Context, mailboxResourceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateDraftRequestWithBody(c.Server, mailboxResourceId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateDraft Create draft
+//
+// Save a message to the Drafts folder of the managed mailbox without sending it. Use it instead of sending when a person should review the message first: they open the draft in their mail client, edit it if needed and send it themselves. Nothing is delivered to the recipients. The response gives the uid and folder of the draft, which address it on the message endpoints.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/mailboxes/{mailboxResourceId}/drafts (the `CreateDraft` operationId).
+func (c *Client) CreateDraft(ctx context.Context, mailboxResourceId string, body CreateDraftJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateDraftRequest(c.Server, mailboxResourceId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateDraftWithBody Update draft
+//
+// Replace a draft in the Drafts folder of the managed mailbox with new content. The body is the complete new draft, not a patch: a field left out is empty in the result, attachments included. The draft gets a new uid, returned in the response, and the uid in the path stops existing, so use the returned uid for any later call. Nothing is delivered to the recipients.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /api/v1/mailboxes/{mailboxResourceId}/drafts/{uid} (the `UpdateDraft` operationId).
+func (c *Client) UpdateDraftWithBody(ctx context.Context, mailboxResourceId string, uid int, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateDraftRequestWithBody(c.Server, mailboxResourceId, uid, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateDraft Update draft
+//
+// Replace a draft in the Drafts folder of the managed mailbox with new content. The body is the complete new draft, not a patch: a field left out is empty in the result, attachments included. The draft gets a new uid, returned in the response, and the uid in the path stops existing, so use the returned uid for any later call. Nothing is delivered to the recipients.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /api/v1/mailboxes/{mailboxResourceId}/drafts/{uid} (the `UpdateDraft` operationId).
+func (c *Client) UpdateDraft(ctx context.Context, mailboxResourceId string, uid int, body UpdateDraftJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateDraftRequest(c.Server, mailboxResourceId, uid, body)
 	if err != nil {
 		return nil, err
 	}
@@ -4583,6 +4767,107 @@ func NewRescheduleCalendarEventRequestWithBody(server string, mailboxResourceId 
 		}
 
 	}
+
+	return req, nil
+}
+
+// NewCreateDraftRequest calls the generic CreateDraft builder with application/json body
+func NewCreateDraftRequest(server string, mailboxResourceId string, body CreateDraftJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateDraftRequestWithBody(server, mailboxResourceId, "application/json", bodyReader)
+}
+
+// NewCreateDraftRequestWithBody constructs an http.Request for the CreateDraft method, with any body, and a specified content type
+func NewCreateDraftRequestWithBody(server string, mailboxResourceId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "mailboxResourceId", mailboxResourceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/mailboxes/" + pathParam0 + "/drafts"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewUpdateDraftRequest calls the generic UpdateDraft builder with application/json body
+func NewUpdateDraftRequest(server string, mailboxResourceId string, uid int, body UpdateDraftJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateDraftRequestWithBody(server, mailboxResourceId, uid, "application/json", bodyReader)
+}
+
+// NewUpdateDraftRequestWithBody constructs an http.Request for the UpdateDraft method, with any body, and a specified content type
+func NewUpdateDraftRequestWithBody(server string, mailboxResourceId string, uid int, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "mailboxResourceId", mailboxResourceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "uid", uid, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/mailboxes/" + pathParam0 + "/drafts/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -6302,6 +6587,42 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /api/v1/mailboxes/{mailboxResourceId}/calendars/{calendarUuid}/events/{eventUuid}/reschedule (the `RescheduleCalendarEvent` operationId).
 	RescheduleCalendarEventWithResponse(ctx context.Context, mailboxResourceId string, calendarUuid openapi_types.UUID, eventUuid openapi_types.UUID, params *RescheduleCalendarEventParams, body RescheduleCalendarEventJSONRequestBody, reqEditors ...RequestEditorFn) (*RescheduleCalendarEventResponse, error)
 
+	// CreateDraftWithBodyWithResponse Create draft
+	//
+	// Save a message to the Drafts folder of the managed mailbox without sending it. Use it instead of sending when a person should review the message first: they open the draft in their mail client, edit it if needed and send it themselves. Nothing is delivered to the recipients. The response gives the uid and folder of the draft, which address it on the message endpoints.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/mailboxes/{mailboxResourceId}/drafts (the `CreateDraft` operationId).
+	CreateDraftWithBodyWithResponse(ctx context.Context, mailboxResourceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateDraftResponse, error)
+
+	// CreateDraftWithResponse Create draft
+	//
+	// Save a message to the Drafts folder of the managed mailbox without sending it. Use it instead of sending when a person should review the message first: they open the draft in their mail client, edit it if needed and send it themselves. Nothing is delivered to the recipients. The response gives the uid and folder of the draft, which address it on the message endpoints.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/mailboxes/{mailboxResourceId}/drafts (the `CreateDraft` operationId).
+	CreateDraftWithResponse(ctx context.Context, mailboxResourceId string, body CreateDraftJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateDraftResponse, error)
+
+	// UpdateDraftWithBodyWithResponse Update draft
+	//
+	// Replace a draft in the Drafts folder of the managed mailbox with new content. The body is the complete new draft, not a patch: a field left out is empty in the result, attachments included. The draft gets a new uid, returned in the response, and the uid in the path stops existing, so use the returned uid for any later call. Nothing is delivered to the recipients.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /api/v1/mailboxes/{mailboxResourceId}/drafts/{uid} (the `UpdateDraft` operationId).
+	UpdateDraftWithBodyWithResponse(ctx context.Context, mailboxResourceId string, uid int, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateDraftResponse, error)
+
+	// UpdateDraftWithResponse Update draft
+	//
+	// Replace a draft in the Drafts folder of the managed mailbox with new content. The body is the complete new draft, not a patch: a field left out is empty in the result, attachments included. The draft gets a new uid, returned in the response, and the uid in the path stops existing, so use the returned uid for any later call. Nothing is delivered to the recipients.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /api/v1/mailboxes/{mailboxResourceId}/drafts/{uid} (the `UpdateDraft` operationId).
+	UpdateDraftWithResponse(ctx context.Context, mailboxResourceId string, uid int, body UpdateDraftJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateDraftResponse, error)
+
 	// SubmitFeedbackWithBodyWithResponse Submit feedback
 	//
 	// Send the user's feedback about the Hostinger Email API to the Hostinger mail team.
@@ -7675,6 +7996,228 @@ func (r RescheduleCalendarEventResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RescheduleCalendarEventResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// CreateDraftResponse429Headers the declared response headers of an HTTP 429 response for CreateDraft
+type CreateDraftResponse429Headers struct {
+	RetryAfter *int
+}
+
+type CreateDraftResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *V1DraftsResource
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *CommonResponseUnauthorizedResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *CommonResponseForbiddenResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *CommonResponseNotFoundResponse
+	// JSON413 the response for an HTTP 413 `application/json` response
+	JSON413 *CommonResponsePayloadTooLargeResponse
+	// JSON422 the response for an HTTP 422 `application/json` response
+	JSON422 *CommonResponseValidationFailedResponse
+	// JSON429 the response for an HTTP 429 `application/json` response
+	JSON429 *CommonResponseRateLimitedResponse
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *CommonResponseInternalServerErrorResponse
+	// JSON502 the response for an HTTP 502 `application/json` response
+	JSON502 *CommonResponseBadGatewayResponse
+	// JSON507 the response for an HTTP 507 `application/json` response
+	JSON507 *CommonResponseInsufficientStorageResponse
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *CreateDraftResponse429Headers
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateDraftResponse) GetJSON201() *V1DraftsResource {
+	return r.JSON201
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r CreateDraftResponse) GetJSON401() *CommonResponseUnauthorizedResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r CreateDraftResponse) GetJSON403() *CommonResponseForbiddenResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r CreateDraftResponse) GetJSON404() *CommonResponseNotFoundResponse {
+	return r.JSON404
+}
+
+// GetJSON413 returns the response for an HTTP 413 `application/json` response
+func (r CreateDraftResponse) GetJSON413() *CommonResponsePayloadTooLargeResponse {
+	return r.JSON413
+}
+
+// GetJSON422 returns the response for an HTTP 422 `application/json` response
+func (r CreateDraftResponse) GetJSON422() *CommonResponseValidationFailedResponse {
+	return r.JSON422
+}
+
+// GetJSON429 returns the response for an HTTP 429 `application/json` response
+func (r CreateDraftResponse) GetJSON429() *CommonResponseRateLimitedResponse {
+	return r.JSON429
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r CreateDraftResponse) GetJSON500() *CommonResponseInternalServerErrorResponse {
+	return r.JSON500
+}
+
+// GetJSON502 returns the response for an HTTP 502 `application/json` response
+func (r CreateDraftResponse) GetJSON502() *CommonResponseBadGatewayResponse {
+	return r.JSON502
+}
+
+// GetJSON507 returns the response for an HTTP 507 `application/json` response
+func (r CreateDraftResponse) GetJSON507() *CommonResponseInsufficientStorageResponse {
+	return r.JSON507
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateDraftResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateDraftResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateDraftResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateDraftResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// UpdateDraftResponse429Headers the declared response headers of an HTTP 429 response for UpdateDraft
+type UpdateDraftResponse429Headers struct {
+	RetryAfter *int
+}
+
+type UpdateDraftResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *V1DraftsResource
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *CommonResponseUnauthorizedResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *CommonResponseForbiddenResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *CommonResponseNotFoundResponse
+	// JSON413 the response for an HTTP 413 `application/json` response
+	JSON413 *CommonResponsePayloadTooLargeResponse
+	// JSON422 the response for an HTTP 422 `application/json` response
+	JSON422 *CommonResponseValidationFailedResponse
+	// JSON429 the response for an HTTP 429 `application/json` response
+	JSON429 *CommonResponseRateLimitedResponse
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *CommonResponseInternalServerErrorResponse
+	// JSON502 the response for an HTTP 502 `application/json` response
+	JSON502 *CommonResponseBadGatewayResponse
+	// JSON507 the response for an HTTP 507 `application/json` response
+	JSON507 *CommonResponseInsufficientStorageResponse
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *UpdateDraftResponse429Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateDraftResponse) GetJSON200() *V1DraftsResource {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r UpdateDraftResponse) GetJSON401() *CommonResponseUnauthorizedResponse {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r UpdateDraftResponse) GetJSON403() *CommonResponseForbiddenResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r UpdateDraftResponse) GetJSON404() *CommonResponseNotFoundResponse {
+	return r.JSON404
+}
+
+// GetJSON413 returns the response for an HTTP 413 `application/json` response
+func (r UpdateDraftResponse) GetJSON413() *CommonResponsePayloadTooLargeResponse {
+	return r.JSON413
+}
+
+// GetJSON422 returns the response for an HTTP 422 `application/json` response
+func (r UpdateDraftResponse) GetJSON422() *CommonResponseValidationFailedResponse {
+	return r.JSON422
+}
+
+// GetJSON429 returns the response for an HTTP 429 `application/json` response
+func (r UpdateDraftResponse) GetJSON429() *CommonResponseRateLimitedResponse {
+	return r.JSON429
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r UpdateDraftResponse) GetJSON500() *CommonResponseInternalServerErrorResponse {
+	return r.JSON500
+}
+
+// GetJSON502 returns the response for an HTTP 502 `application/json` response
+func (r UpdateDraftResponse) GetJSON502() *CommonResponseBadGatewayResponse {
+	return r.JSON502
+}
+
+// GetJSON507 returns the response for an HTTP 507 `application/json` response
+func (r UpdateDraftResponse) GetJSON507() *CommonResponseInsufficientStorageResponse {
+	return r.JSON507
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateDraftResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateDraftResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateDraftResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateDraftResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -10141,6 +10684,66 @@ func (c *ClientWithResponses) RescheduleCalendarEventWithResponse(ctx context.Co
 	return ParseRescheduleCalendarEventResponse(rsp)
 }
 
+// CreateDraftWithBodyWithResponse Create draft
+//
+// Save a message to the Drafts folder of the managed mailbox without sending it. Use it instead of sending when a person should review the message first: they open the draft in their mail client, edit it if needed and send it themselves. Nothing is delivered to the recipients. The response gives the uid and folder of the draft, which address it on the message endpoints.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/mailboxes/{mailboxResourceId}/drafts (the `CreateDraft` operationId).
+func (c *ClientWithResponses) CreateDraftWithBodyWithResponse(ctx context.Context, mailboxResourceId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateDraftResponse, error) {
+	rsp, err := c.CreateDraftWithBody(ctx, mailboxResourceId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateDraftResponse(rsp)
+}
+
+// CreateDraftWithResponse Create draft
+//
+// Save a message to the Drafts folder of the managed mailbox without sending it. Use it instead of sending when a person should review the message first: they open the draft in their mail client, edit it if needed and send it themselves. Nothing is delivered to the recipients. The response gives the uid and folder of the draft, which address it on the message endpoints.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/mailboxes/{mailboxResourceId}/drafts (the `CreateDraft` operationId).
+func (c *ClientWithResponses) CreateDraftWithResponse(ctx context.Context, mailboxResourceId string, body CreateDraftJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateDraftResponse, error) {
+	rsp, err := c.CreateDraft(ctx, mailboxResourceId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateDraftResponse(rsp)
+}
+
+// UpdateDraftWithBodyWithResponse Update draft
+//
+// Replace a draft in the Drafts folder of the managed mailbox with new content. The body is the complete new draft, not a patch: a field left out is empty in the result, attachments included. The draft gets a new uid, returned in the response, and the uid in the path stops existing, so use the returned uid for any later call. Nothing is delivered to the recipients.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /api/v1/mailboxes/{mailboxResourceId}/drafts/{uid} (the `UpdateDraft` operationId).
+func (c *ClientWithResponses) UpdateDraftWithBodyWithResponse(ctx context.Context, mailboxResourceId string, uid int, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateDraftResponse, error) {
+	rsp, err := c.UpdateDraftWithBody(ctx, mailboxResourceId, uid, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateDraftResponse(rsp)
+}
+
+// UpdateDraftWithResponse Update draft
+//
+// Replace a draft in the Drafts folder of the managed mailbox with new content. The body is the complete new draft, not a patch: a field left out is empty in the result, attachments included. The draft gets a new uid, returned in the response, and the uid in the path stops existing, so use the returned uid for any later call. Nothing is delivered to the recipients.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /api/v1/mailboxes/{mailboxResourceId}/drafts/{uid} (the `UpdateDraft` operationId).
+func (c *ClientWithResponses) UpdateDraftWithResponse(ctx context.Context, mailboxResourceId string, uid int, body UpdateDraftJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateDraftResponse, error) {
+	rsp, err := c.UpdateDraft(ctx, mailboxResourceId, uid, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateDraftResponse(rsp)
+}
+
 // SubmitFeedbackWithBodyWithResponse Submit feedback
 //
 // Send the user's feedback about the Hostinger Email API to the Hostinger mail team.
@@ -11580,6 +12183,210 @@ func ParseRescheduleCalendarEventResponse(rsp *http.Response) (*RescheduleCalend
 		}
 		response.JSON502 = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseCreateDraftResponse parses an HTTP response from a CreateDraftWithResponse call
+func ParseCreateDraftResponse(rsp *http.Response) (*CreateDraftResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateDraftResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest V1DraftsResource
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest CommonResponseUnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest CommonResponseForbiddenResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest CommonResponseNotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest CommonResponsePayloadTooLargeResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON413 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest CommonResponseValidationFailedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest CommonResponseRateLimitedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest CommonResponseInternalServerErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 502:
+		var dest CommonResponseBadGatewayResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON502 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 507:
+		var dest CommonResponseInsufficientStorageResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON507 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 429:
+		var headers CreateDraftResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers429 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseUpdateDraftResponse parses an HTTP response from a UpdateDraftWithResponse call
+func ParseUpdateDraftResponse(rsp *http.Response) (*UpdateDraftResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateDraftResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest V1DraftsResource
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest CommonResponseUnauthorizedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest CommonResponseForbiddenResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest CommonResponseNotFoundResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest CommonResponsePayloadTooLargeResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON413 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest CommonResponseValidationFailedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest CommonResponseRateLimitedResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest CommonResponseInternalServerErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 502:
+		var dest CommonResponseBadGatewayResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON502 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 507:
+		var dest CommonResponseInsufficientStorageResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON507 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 429:
+		var headers UpdateDraftResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers429 = &headers
 	}
 
 	return response, nil

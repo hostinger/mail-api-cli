@@ -9,6 +9,11 @@
     "method": "POST",
     "path": "/api/v1/mailboxes/{mailboxResourceId}/calendars/{calendarUuid}/events"
   },
+  "createDraft": {
+    "command": "hostinger-mail drafts create",
+    "method": "POST",
+    "path": "/api/v1/mailboxes/{mailboxResourceId}/drafts"
+  },
   "createFolder": {
     "command": "hostinger-mail folders create",
     "method": "POST",
@@ -183,6 +188,11 @@
     "command": "hostinger-mail calendar-events update",
     "method": "PUT",
     "path": "/api/v1/mailboxes/{mailboxResourceId}/calendars/{calendarUuid}/events/{eventUuid}"
+  },
+  "updateDraft": {
+    "command": "hostinger-mail drafts update",
+    "method": "PUT",
+    "path": "/api/v1/mailboxes/{mailboxResourceId}/drafts/{uid}"
   },
   "updateFolder": {
     "command": "hostinger-mail folders update",

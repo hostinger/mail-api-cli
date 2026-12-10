@@ -73,7 +73,7 @@ Examples:
 hostinger-mail account current
 hostinger-mail calendar-events list <mailbox-resource-id> <calendar-uuid>
 hostinger-mail calendars list <mailbox-resource-id>
-hostinger-mail feedback submit <mailbox-resource-id>
+hostinger-mail drafts create <mailbox-resource-id>
 ```
 
 Every command's `--help` lists its required flags separately and shows examples. Flags that take

@@ -6,6 +6,7 @@ import (
 	"github.com/hostinger/mail-api-cli/cmd/account"
 	"github.com/hostinger/mail-api-cli/cmd/calendar_events"
 	"github.com/hostinger/mail-api-cli/cmd/calendars"
+	"github.com/hostinger/mail-api-cli/cmd/drafts"
 	"github.com/hostinger/mail-api-cli/cmd/feedback"
 	"github.com/hostinger/mail-api-cli/cmd/folders"
 	"github.com/hostinger/mail-api-cli/cmd/messages"
@@ -110,6 +111,8 @@ func init() {
 	RootCmd.AddCommand(calendar_events.GroupCmd)
 	calendars.GroupCmd.GroupID = groupAPI
 	RootCmd.AddCommand(calendars.GroupCmd)
+	drafts.GroupCmd.GroupID = groupAPI
+	RootCmd.AddCommand(drafts.GroupCmd)
 	feedback.GroupCmd.GroupID = groupAPI
 	RootCmd.AddCommand(feedback.GroupCmd)
 	folders.GroupCmd.GroupID = groupAPI
