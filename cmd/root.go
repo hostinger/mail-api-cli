@@ -41,11 +41,11 @@ var RootCmd = &cobra.Command{
 	PersistentPreRunE: preRun,
 }
 
-// preRun rejects an invalid output format before an API request is sent, then
-// prompts for missing arguments and required flags in a terminal.
+// preRun rejects an invalid output format or --jq before an API request is sent,
+// then prompts for missing arguments and required flags in a terminal.
 func preRun(cmd *cobra.Command, args []string) error {
 	if isAPICommand(cmd) {
-		if _, err := output.SelectedFormat(cmd); err != nil {
+		if err := output.Check(cmd); err != nil {
 			return err
 		}
 	}
